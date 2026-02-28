@@ -17,19 +17,48 @@ def main():
     )
     args = parser.parse_args()
 
-    # Check for API key
-    if not os.environ.get("OPENROUTER_API_KEY"):
-        print("Error: OPENROUTER_API_KEY environment variable required", file=sys.stderr)
-        sys.exit(1)
-
     # Import here to allow early arg parsing even if imports fail
-    from picoclaw.provider import OpenRouterProvider
+    from picoclaw.provider import OpenRouterProvider, AnthropicCompatProvider
     from picoclaw.agent import Agent
     from picoclaw.tools_filesystem import ReadFileTool, WriteFileTool
     from picoclaw.tools_shell import ExecuteTool
 
-    # Create provider
-    provider = OpenRouterProvider()
+    provider_type = os.environ.get("PICOC_PROVIDER", "openrouter").lower()
+
+    # Create provider based on PICOC_PROVIDER
+    if provider_type in ("anthropic", "kimi", "kimi-code"):
+        # Anthropic-compatible: Kimi Code, Claude
+        api_key = os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("PICOC_API_KEY")
+        if not api_key:
+            print("Error: ANTHROPIC_API_KEY or PICOC_API_KEY required for anthropic provider", file=sys.stderr)
+            sys.exit(1)
+
+        # Auto-configure for Kimi Code
+        if provider_type in ("kimi", "kimi-code"):
+            base_url = os.environ.get("PICOC_BASE_URL", "https://api.kimi.com/coding")
+            model = os.environ.get("PICOC_MODEL", "kimi-for-coding")
+        else:
+            base_url = os.environ.get("PICOC_BASE_URL")
+            model = os.environ.get("PICOC_MODEL")
+
+        provider = AnthropicCompatProvider(
+            api_key=api_key,
+            base_url=base_url,
+            model=model,
+        )
+
+    else:
+        # OpenAI-compatible: OpenRouter, etc.
+        api_key = os.environ.get("OPENROUTER_API_KEY") or os.environ.get("PICOC_API_KEY")
+        if not api_key:
+            print("Error: OPENROUTER_API_KEY or PICOC_API_KEY required for openai provider", file=sys.stderr)
+            sys.exit(1)
+
+        provider = OpenRouterProvider(
+            api_key=api_key,
+            base_url=os.environ.get("PICOC_BASE_URL"),
+            model=os.environ.get("PICOC_MODEL"),
+        )
 
     # Create agent and register tools
     agent = Agent(provider)
